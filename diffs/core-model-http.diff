@@ -1,0 +1,47 @@
+diff --git a/originals/core-model-http.orig.ts b/files/core/model-http.ts
+index 1662398..faf3f30 100644
+--- a/originals/core-model-http.orig.ts
++++ b/files/core/model-http.ts
+@@ -132,7 +132,7 @@ export class ModelImageInputUnsupportedError extends ModelRequestError {}
+ /** Classify only explicit input-modality errors. A generic "unsupported" cannot justify a second paid call. */
+ export function upstreamModelError(status: number | undefined, body: any, secret?: string, headerId?: string | null): Error {
+   const message = modelErrorMessage(status, body, secret, headerId);
+-  const raw = body?.error;
++  const raw = body?.error ?? (body && typeof body.message === "string" ? body : undefined);
+   const reportedStatuses = [status, raw?.status, raw?.status_code, raw?.code, body?.status]
+     .filter(value => /^[1-5]\d\d$/.test(String(value))).map(Number);
+   if (reportedStatuses.every(value => value === 400 || value === 422)) {
+@@ -141,12 +141,13 @@ export function upstreamModelError(status: number | undefined, body: any, secret
+     const cause = typeof raw?.message === "string" ? raw.message.slice(0, 8192) : "";
+     const otherFailure = /auth|api.?key|permission|billing|quota|rate.?limit|timeout|context.length|overload|server.error|image.(format|size)|invalid.image|corrupt|content.policy|鉴权|权限|限流|余额|超时/i;
+     const rejectsModality = /\bmodel\b[^.\n]{0,70}(?:does not support|doesn't support|cannot (?:accept|process)) (?:any )?(?:images?\b|image_url\b|vision\b|multimodal\b)|(?:image inputs?|image_url|vision inputs?|multimodal inputs?)['"]? (?:is |are )?(?:not supported|unsupported|only supported (?:by|in) (?:certain|some) models)\b/i;
+-    const onlyText = /(?:only supports?|only accepts?) text(?:ual)? (?:inputs?|messages?)\b/i;
++    const onlyText = /(?:only supports?|only accepts?) text(?:ual)? (?:inputs?|messages?)\b|text-only prompts?\b/i;
++    const rejectsVlm = /\bnot a (?:vlm|vision(?:\s+language)?\s+model|multimodal(?:\s+language)?\s+model)\b/i;
+     const rejectsChinese = /(?:模型|接口)[^。\n]{0,18}不支持(?:图片|图像|视觉|多模态)(?:输入)?|(?:图片|图像|视觉|多模态)输入[^。\n]{0,12}不(?:受支持|支持)/;
+     const explicitCode = ["unsupported_image_input", "image_input_not_supported", "vision_not_supported", "model_not_support_vision"].includes(code);
+     const formatError = /(?:not support|unsupported|invalid|unknown).{0,30}(?:format|mime|file type|resolution|encoding|url scheme)|(?:image|图片|图像)[^。\n]{0,12}(?:格式|format|size|编码)/i;
+     if (!otherFailure.test(code + " " + type + " " + cause) && !formatError.test(cause) &&
+-        (explicitCode || rejectsModality.test(cause) || onlyText.test(cause) || rejectsChinese.test(cause)))
++        (explicitCode || rejectsModality.test(cause) || onlyText.test(cause) || rejectsChinese.test(cause) || rejectsVlm.test(cause)))
+       return new ModelImageInputUnsupportedError(message);
+   }
+   return status === undefined ? Error(message) : new ModelRequestError(message);
+@@ -154,7 +155,7 @@ export function upstreamModelError(status: number | undefined, body: any, secret
+ 
+ /** Only emit recognised diagnostic categories, never a provider's arbitrary text/request echo. */
+ export function modelErrorMessage(status: number | undefined, body: any, secret = "", headerId?: string | null) {
+-  const error = body?.error, message = typeof error?.message === "string" ? error.message.slice(0, 8192) : "";
++  const error = body?.error ?? (typeof body?.message === "string" ? body : undefined), message = typeof error?.message === "string" ? error.message.slice(0, 8192) : "";
+   const labels = [error?.type, error?.code].filter((value): value is string => typeof value === "string")
+     .map(value => value.toLowerCase());
+   const fallback: Record<string, string> = {
+@@ -179,7 +180,7 @@ export function modelErrorMessage(status: number | undefined, body: any, secret
+   else if (/\b(model|server|service)\b.{0,45}\b(busy|overloaded|temporarily unavailable)\b|^\s*overloaded[.!]?\s*$|(?:模型|服务).{0,15}繁忙/i.test(message))
+     reason = "模型服务繁忙，暂时无法处理请求，请稍后重试";
+   else if (/rate.{0,10}limit/i.test(message)) reason = "服务请求频率受限";
+-  else if (/(image|vision|multimodal|图片|图像)/i.test(message) && /not support|unsupported|not allowed|only.{0,15}text|不支持/i.test(message))
++  else if (/(image|vision|multimodal|vlms?|text-only|图片|图像)/i.test(message) && /not support|unsupported|not allowed|only.{0,15}text|text-only|not a vlm|不支持/i.test(message))
+     reason = "当前模型或接口不支持图片输入，请选择支持图片与工具调用的模型；未自动切换模型";
+   else if (/(invalid|invalid_value|corrupt|format).{0,40}image|image.{0,40}(invalid|corrupt|format)/i.test(message))
+     reason = "模型服务拒绝了图片格式，请检查插件提供的图片";

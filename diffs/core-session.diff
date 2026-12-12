@@ -1,0 +1,158 @@
+diff --git a/originals/core-session.orig.ts b/files/core/session.ts
+index eb88129..aa0755e 100644
+--- a/originals/core-session.orig.ts
++++ b/files/core/session.ts
+@@ -27,6 +27,11 @@ import { SessionQueue, type QueuePolicy } from "./session-queue.ts";
+ import { TRANSIENT_REPLY, type ToolTurn } from "./tool-retention.ts";
+ import type { TurnInput, TurnMessage } from "./turn-input.ts";
+ import { resolveModelContext } from "./model-context.ts";
++// 主模型的多模态能力探测结果：provider|model -> yes / no。
++// 这里只做"记住事实"，不改变默认行为——默认永远是先把原图直接交给模型；
++// 只有当某个模型被上游明确拒绝过图片，才在后续轮里提前改走识图描述。
++// 换模型（id 变了）就重新探测，所以将来接多模态模型不需要改任何代码。
++const imageCapability = new Map<string, "yes" | "no">();
+ import { diaryContext, diaryRequestPlan, writeDiary } from "./memory-diary.ts";
+ import { contextFrame, diaryPrefix, fittingDiaryPrefix, historyEntry, recalledMaterial, sessionContextLayout } from "./context-material.ts";
+ import {
+@@ -355,6 +360,8 @@ export class Sessions {
+     const diagnostics = this.services.diagnostics;
+     // Only model-facing message objects receive image parts or an auxiliary description.
+     const channelPictures: { message: ChatMessage; caption: string; id: string; images: ChannelImage[] }[] = [];
++    // 工具产出的图片（image_view 等）。主模型不吃图时，同样交给辅助识图模型转成文字。
++    const toolPictures: { message: any; id: string; images: ChannelImage[] }[] = [];
+     const attachPictures = (message: ChatMessage, id: string, images?: ChannelImage[]) => {
+       if (!images?.length) return;
+       const caption = message.content as string;
+@@ -364,14 +371,43 @@ export class Sessions {
+     const echoesPictures = (text: string) => channelPictures.some(row => containsAttachedImageBytes(text, row.images));
+     let describePictures = false;
+     let described = 0;
++    let describedTools = 0;
++    // 识图描述器：优先用视觉插件（按它设置里的本机视觉模型/选项），渠道自带的 describeImages 作为后备。
++    // 这样网页控制台这种没有渠道识图回调的场合也能降级；主模型本身能看图时这段根本不会执行。
++    const visionDescriber = () => {
++      try {
++        const vision = this.services.pluginService?.("vision");
++        return vision && typeof vision.describeImages === "function" ? vision : null;
++      } catch {
++        return null;
++      }
++    };
++    const pictureDescription = async (id: string, images: ChannelImage[], activeSignal: AbortSignal): Promise<string> => {
++      const vision = visionDescriber();
++      if (vision) {
++        try {
++          const uploaded = images.slice(0, 4).map((image) => ({
++            base64: Buffer.from(image.data).toString("base64"),
++            mime: image.mimeType,
++          }));
++          const result = await vision.describeImages({ sessionId: id, images: uploaded }, { signal: activeSignal });
++          const text = typeof result === "string" ? result : String(result?.text ?? "");
++          if (text.trim()) return safeChannelDescription(text, images);
++        } catch {
++          /* 本地视觉不可用就退回渠道识图 */
++        }
++      }
++      if (!route?.describeImages) throw Error("没有可用的识图通道");
++      const value = await route.describeImages(id, images, activeSignal);
++      return safeChannelDescription(value, images);
++    };
+     const prepareDescriptions = async (activeSignal: AbortSignal) => {
+       while (describePictures && described < channelPictures.length) {
+         activeSignal.throwIfAborted();
+         const row = channelPictures[described];
+         let description: string;
+         try {
+-          const value = await route!.describeImages!(row.id, row.images, activeSignal);
+-          description = safeChannelDescription(value, channelPictures.flatMap(item => item.images));
++          description = await pictureDescription(row.id, row.images, activeSignal);
+         } catch {
+           activeSignal.throwIfAborted();
+           throw Error("渠道辅助识图失败，未生成本轮回复");
+@@ -380,6 +416,25 @@ export class Sessions {
+         row.message.content = row.caption + "\n【渠道辅助识图，以下为图片内容描述】\n" + description;
+         described++;
+       }
++      // 工具图片：把 image_url 块换成文字描述，主模型只吃文字也能继续这一轮。
++      while (describePictures && describedTools < toolPictures.length) {
++        activeSignal.throwIfAborted();
++        const row = toolPictures[describedTools];
++        let description: string;
++        try {
++          description = await pictureDescription(row.id, row.images, activeSignal);
++        } catch {
++          activeSignal.throwIfAborted();
++          throw Error("工具图片辅助识图失败，未生成本轮回复");
++        }
++        activeSignal.throwIfAborted();
++        const parts = Array.isArray(row.message.content)
++          ? row.message.content.filter((part: any) => part.type === "text")
++          : [];
++        parts.push({ type: "text", text: "【工具图片，已由辅助识图模型转成文字描述】\n" + description });
++        row.message.content = parts;
++        describedTools++;
++      }
+     };
+     const observed = async () => {
+     diagnostics?.event("execution.start", { title: transient ? "technical_task" : "conversation",
+@@ -398,6 +453,9 @@ export class Sessions {
+       };
+       signal.throwIfAborted();
+       const p = await persona(this.root, this.config, channel.persona);
++      // 主模型是否吃图：按 provider|model 记一次探测结果。换模型（例如换成多模态模型）自动重新判断，
++      // 所以"直接看图"始终是默认路径，只有被上游明确否决过的模型才提前改走识图描述。
++      const imageCapabilityKey = `${p.provider.id}|${p.provider.model}`;
+       const contextScope = isolated ? "isolated" as const : task ? "task" as const : undefined;
+       this.identities.set(id, { persona_id: p.id, persona_name: p.name, persona_revision: p.revision, timezone: zone });
+       const policy = contextPolicy(this.config.memory, meta?.context);
+@@ -678,6 +736,11 @@ export class Sessions {
+         signal.throwIfAborted();
+         const requestSignal = mediaSignals.length ? AbortSignal.any([signal, ...mediaSignals]) : signal;
+         requestSignal.throwIfAborted();
++        // 已经被上游判定不吃图的模型：直接改走识图，省掉每轮那一次必然失败的 400。
++        // 有直接看图能力的模型（或还没探测过的模型）继续走原生图片，不做任何降级。
++        if (!describePictures && imageCapability.get(imageCapabilityKey) === "no" &&
++            (channelPictures.length || toolPictures.length) && (route?.describeImages || visionDescriber()))
++          describePictures = true;
+         if (describePictures) await prepareDescriptions(requestSignal);
+         let requestTime = timing();
+         frame.refreshTime(requestTime);
+@@ -718,10 +781,13 @@ export class Sessions {
+           }, this.services.toolOrder);
+         } catch (error) {
+           requestSignal.throwIfAborted();
++          if (isUnsupportedChannelImage(error)) imageCapability.set(imageCapabilityKey, "no");
+           // Retry only this rejected model request. Earlier tool calls and their results stay in the frame.
+-          if (!describePictures && channelPictures.length && !mediaImages && route?.describeImages && isUnsupportedChannelImage(error)) {
++          // 主模型不支持图片输入时：渠道原图 + 工具产出的图（image_view 之类）都改走辅助识图，
++          // 把图片块换成文字描述后重试同一轮，避免整轮失败（QQ 端会变成 generation_failed、没回复）。
++          if (!describePictures && (channelPictures.length || toolPictures.length) && (route?.describeImages || visionDescriber()) && isUnsupportedChannelImage(error)) {
+             describePictures = true;
+-            await execution?.write("channel_image_fallback", { round: turn.round, messages: channelPictures.length });
++            await execution?.write("channel_image_fallback", { round: turn.round, messages: channelPictures.length + toolPictures.length });
+             continue;
+           }
+           if (!requestSignal.aborted) stream?.interrupted();
+@@ -729,6 +795,9 @@ export class Sessions {
+             throw Error("模型返回了原始图片数据，已停止本轮");
+           throw error;
+         }
++        // 这一轮确实带着原生图片、而且模型接了 —— 记住它有多模态能力，下次直接走图片。
++        if (!describePictures && (channelPictures.length || toolPictures.length))
++          imageCapability.set(imageCapabilityKey, "yes");
+         if (channelPictures.length) {
+           if (echoesPictures(JSON.stringify(reply))) throw Error("模型返回了原始图片数据，已停止本轮");
+           if (describePictures && reply.toolCalls.length) {
+@@ -852,7 +921,11 @@ export class Sessions {
+             }
+             if (mediaImages > TOOL_CONTENT_LIMITS.images || mediaBytes > TOOL_CONTENT_LIMITS.totalBytes)
+               throw Error("本轮工具图片累计超过16张或16MiB，请减少查看的图片或视频帧");
+-            attachments.push(toolContentMessage(media.content, call.id, call.name, toolOrigin));
++            const attachment = toolContentMessage(media.content, call.id, call.name, toolOrigin);
++            attachments.push(attachment);
++            // 记下来：主模型不吃图时，这些块要换成辅助识图的文字描述（见 prepareDescriptions）。
++            const toolImageParts = media.content.filter((part: any) => part.type === "image") as unknown as ChannelImage[];
++            if (toolImageParts.length) toolPictures.push({ message: attachment, id: call.id, images: toolImageParts });
+           }
+           messages.push({
+             role: "tool",
