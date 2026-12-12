@@ -1,8 +1,9 @@
-﻿# 主模型图路由（core-image-routing）
+# 主模型图路由（core-image-routing）
 
 主模型能不能看图，按模型记住结论：能看就原图直连；被上游拒绝过才降级成文字描述。
 接口预留 `services.pluginService(name)`，描述器优先用视觉插件（本机视觉模型），渠道兜底。
 
+> 上游与依赖 ｜ 上游 WhaleLife 主库：https://github.com/iinukami/whalelife （core 在主库仓库内）
 ## 文件
 
 | 文件 | 装到 | 作用 |
