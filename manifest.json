@@ -1,0 +1,62 @@
+{
+  "module": "core-image-routing",
+  "version": "2026.12.20",
+  "files": [
+    {
+      "source": "core-index.ts",
+      "path": "core/index.ts",
+      "sha256": "4177b1bc7da3f3ccdf5b8f61f50817b8acbc684bb22c563aae0162d5b75950ec",
+      "accept": [
+        "4177b1bc7da3f3ccdf5b8f61f50817b8acbc684bb22c563aae0162d5b75950ec",
+        "9b7ca14827ca5d38738306a86e9ac5a890b20af791aedcc3be4ca6508496dd61"
+      ],
+      "create": false
+    },
+    {
+      "source": "core-model-http.ts",
+      "path": "core/model-http.ts",
+      "sha256": "4986e6ec9eeb3a65461ab2fe7bc21bbd84e62634f55525c3ba0f6acf30958ae7",
+      "accept": [
+        "4986e6ec9eeb3a65461ab2fe7bc21bbd84e62634f55525c3ba0f6acf30958ae7",
+        "f5f0e497dd48008982b12843886d52119701efbe9a9b400670652a171b29537a"
+      ],
+      "create": false
+    },
+    {
+      "source": "core-session.ts",
+      "path": "core/session.ts",
+      "sha256": "cca5fd6818ee00b60bcbe67be808cc1adcf3bda5d00e4e6acccb2cf0aef2fc24",
+      "accept": [
+        "21bbdfe2cc5b37e7f9295ab21be3f67496b874b6f77afd47ddead2398a242c05",
+        "6287248df2633b267a2ae73bcfcf5296eba8ed5d84204d989dd8dcf48fa6c3e4",
+        "cca5fd6818ee00b60bcbe67be808cc1adcf3bda5d00e4e6acccb2cf0aef2fc24",
+        "faac1ab7abbb13b8209a87a2b6253e52313a1ccd760ad3fe92ceb04308f66379",
+        "fd8b2f7e7bff4de8aae80b074979ecf0099babb62e81a3dde8e42ddbc981620c"
+      ],
+      "create": false
+    },
+    {
+      "source": "gallery-index.ts",
+      "path": "plugins/gallery/src/index.ts",
+      "sha256": "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
+      "accept": [
+        "53cfabdcb4d1fdf6a0d278b1d06ea7438382727556f15bd4432c99e999e62077",
+        "5872e736d8337b71662bfa4b1eeea2404325e42fe60ec89d64eaba98d4c41724",
+        "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
+        "fa93e063ec82cf26297fd00166defa2d5952886e5bdeb5cfd5ec3691722ad5d3"
+      ],
+      "create": false
+    },
+    {
+      "source": "channel-image-session.test.ts",
+      "path": "tests/channel-image-session.test.ts",
+      "sha256": "24ef99b112558299720d72eeb646494a3a52411cb03c769fc149d57182033f8c",
+      "accept": [
+        "24ef99b112558299720d72eeb646494a3a52411cb03c769fc149d57182033f8c",
+        "497a3ae0d2afcc5baba18bc0ba9a47e0a5523c8c68598851e0d6ce2c7965b879",
+        "f040f1f6001ec436dc8b311af1037f323b5abef084496686fd91757000eba22b"
+      ],
+      "create": true
+    }
+  ]
+}
