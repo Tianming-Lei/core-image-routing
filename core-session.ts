@@ -27,11 +27,6 @@ import { SessionQueue, type QueuePolicy } from "./session-queue.ts";
 import { TRANSIENT_REPLY, type ToolTurn } from "./tool-retention.ts";
 import type { TurnInput, TurnMessage } from "./turn-input.ts";
 import { resolveModelContext } from "./model-context.ts";
-// 主模型的多模态能力探测结果：provider|model -> yes / no。
-// 这里只做"记住事实"，不改变默认行为——默认永远是先把原图直接交给模型；
-// 只有当某个模型被上游明确拒绝过图片，才在后续轮里提前改走识图描述。
-// 换模型（id 变了）就重新探测，所以将来接多模态模型不需要改任何代码。
-const imageCapability = new Map<string, "yes" | "no">();
 import { diaryContext, diaryRequestPlan, writeDiary } from "./memory-diary.ts";
 import { contextFrame, diaryPrefix, fittingDiaryPrefix, historyEntry, recalledMaterial, sessionContextLayout } from "./context-material.ts";
 import {
@@ -42,6 +37,7 @@ import {
   memoryWindow,
 } from "./session-context.ts";
 export class Sessions {
+
   memoryMaintenance = false;
   blockedSessions = new Set<string>();
   modelLimits = new Map<string, { value: number | null; until: number }>();
@@ -382,25 +378,29 @@ export class Sessions {
         return null;
       }
     };
-    const pictureDescription = async (id: string, images: ChannelImage[], activeSignal: AbortSignal): Promise<string> => {
+    const pictureDescription = async (messageId: string, images: ChannelImage[], activeSignal: AbortSignal, tool = false): Promise<string> => {
       const vision = visionDescriber();
       if (vision) {
         try {
-          const uploaded = images.slice(0, 4).map((image) => ({
-            base64: Buffer.from(image.data).toString("base64"),
-            mime: image.mimeType,
-          }));
-          const result = await vision.describeImages({ sessionId: id, images: uploaded }, { signal: activeSignal });
-          const text = typeof result === "string" ? result : String(result?.text ?? "");
-          if (text.trim()) return safeChannelDescription(text, images);
+          const descriptions: string[] = [];
+          for (let offset = 0; offset < images.length; offset += 4) {
+            activeSignal.throwIfAborted();
+            const uploaded = images.slice(offset, offset + 4).map(image => ({
+              base64: Buffer.from(image.data).toString("base64"), mime: image.mimeType,
+            }));
+            const result = await vision.describeImages({ sessionId: id, images: uploaded }, { signal: activeSignal });
+            descriptions.push(safeChannelDescription(typeof result === "string" ? result : result?.text, images));
+          }
+          return safeChannelDescription(descriptions.join("\n"), images);
         } catch {
-          /* 本地视觉不可用就退回渠道识图 */
+          activeSignal.throwIfAborted();
         }
       }
-      if (!route?.describeImages) throw Error("没有可用的识图通道");
-      const value = await route.describeImages(id, images, activeSignal);
-      return safeChannelDescription(value, images);
+      // Only channel attachments may be forwarded to the channel's recognizer.
+      if (tool || !route?.describeImages) throw Error("没有可用的识图通道");
+      return safeChannelDescription(await route.describeImages(messageId, images, activeSignal), images);
     };
+    const canDescribe = () => Boolean(visionDescriber() || (!toolPictures.length && route?.describeImages));
     const prepareDescriptions = async (activeSignal: AbortSignal) => {
       while (describePictures && described < channelPictures.length) {
         activeSignal.throwIfAborted();
@@ -422,7 +422,7 @@ export class Sessions {
         const row = toolPictures[describedTools];
         let description: string;
         try {
-          description = await pictureDescription(row.id, row.images, activeSignal);
+          description = await pictureDescription(row.id, row.images, activeSignal, true);
         } catch {
           activeSignal.throwIfAborted();
           throw Error("工具图片辅助识图失败，未生成本轮回复");
@@ -453,9 +453,7 @@ export class Sessions {
       };
       signal.throwIfAborted();
       const p = await persona(this.root, this.config, channel.persona);
-      // 主模型是否吃图：按 provider|model 记一次探测结果。换模型（例如换成多模态模型）自动重新判断，
-      // 所以"直接看图"始终是默认路径，只有被上游明确否决过的模型才提前改走识图描述。
-      const imageCapabilityKey = `${p.provider.id}|${p.provider.model}`;
+
       const contextScope = isolated ? "isolated" as const : task ? "task" as const : undefined;
       this.identities.set(id, { persona_id: p.id, persona_name: p.name, persona_revision: p.revision, timezone: zone });
       const policy = contextPolicy(this.config.memory, meta?.context);
@@ -736,11 +734,7 @@ export class Sessions {
         signal.throwIfAborted();
         const requestSignal = mediaSignals.length ? AbortSignal.any([signal, ...mediaSignals]) : signal;
         requestSignal.throwIfAborted();
-        // 已经被上游判定不吃图的模型：直接改走识图，省掉每轮那一次必然失败的 400。
-        // 有直接看图能力的模型（或还没探测过的模型）继续走原生图片，不做任何降级。
-        if (!describePictures && imageCapability.get(imageCapabilityKey) === "no" &&
-            (channelPictures.length || toolPictures.length) && (route?.describeImages || visionDescriber()))
-          describePictures = true;
+        // 每个新回合重新尝试原图，仅在本轮内沿用降级结果。
         if (describePictures) await prepareDescriptions(requestSignal);
         let requestTime = timing();
         frame.refreshTime(requestTime);
@@ -781,11 +775,11 @@ export class Sessions {
           }, this.services.toolOrder);
         } catch (error) {
           requestSignal.throwIfAborted();
-          if (isUnsupportedChannelImage(error)) imageCapability.set(imageCapabilityKey, "no");
+
           // Retry only this rejected model request. Earlier tool calls and their results stay in the frame.
           // 主模型不支持图片输入时：渠道原图 + 工具产出的图（image_view 之类）都改走辅助识图，
           // 把图片块换成文字描述后重试同一轮，避免整轮失败（QQ 端会变成 generation_failed、没回复）。
-          if (!describePictures && (channelPictures.length || toolPictures.length) && (route?.describeImages || visionDescriber()) && isUnsupportedChannelImage(error)) {
+          if (!describePictures && (channelPictures.length || toolPictures.length) && canDescribe() && isUnsupportedChannelImage(error)) {
             describePictures = true;
             await execution?.write("channel_image_fallback", { round: turn.round, messages: channelPictures.length + toolPictures.length });
             continue;
@@ -795,20 +789,21 @@ export class Sessions {
             throw Error("模型返回了原始图片数据，已停止本轮");
           throw error;
         }
-        // 这一轮确实带着原生图片、而且模型接了 —— 记住它有多模态能力，下次直接走图片。
-        if (!describePictures && (channelPictures.length || toolPictures.length))
-          imageCapability.set(imageCapabilityKey, "yes");
+        if (describePictures && reply.toolCalls.length) {
+          const batch = new Set<string>();
+          for (const call of reply.toolCalls) {
+            if (executedToolIds.has(call.id) || batch.has(call.id))
+              throw Error("模型重复返回已处理的工具调用 ID，本轮已停止；请核对先前的工具回执");
+            batch.add(call.id);
+          }
+        }
         if (channelPictures.length) {
           if (echoesPictures(JSON.stringify(reply))) throw Error("模型返回了原始图片数据，已停止本轮");
-          if (describePictures && reply.toolCalls.length) {
-            const batch = new Set<string>();
-            for (const call of reply.toolCalls) {
-              if (executedToolIds.has(call.id) || batch.has(call.id))
-                throw Error("模型重复返回已处理的工具调用 ID，本轮已停止；请核对先前的工具回执");
-              batch.add(call.id);
-            }
-          }
-          if (reply.text) (stream?.push ?? onChunk)(reply.text);
+          // 主模型有时会把历史里的【历史来源 …】元数据标签照抄进回复（尤其是引用/复述历史消息时）。
+        // 发送前剥掉这种开头标签，避免把内部元数据当正文发给用户；只剥开头、不碰正文其它位置。
+        let streamed = reply.text;
+        streamed = streamed.replace(/^\s*(?:【|\[)历史来源[^\]】]*(?:】|\])[\s]*/, "");
+        if (streamed) (stream?.push ?? onChunk)(streamed);
         }
         // Structured calls are authoritative, even when the provider also
         // supplied literal markup in content. Never construct calls from text.
@@ -876,7 +871,7 @@ export class Sessions {
           } else try {
             if (allowed && (!offeredNames.has(call.name) || !allowed.has(call.name) || tools.entries?.get(call.name) !== allowed.get(call.name)))
               throw Error("工具不在本次隔离任务允许的范围内，或已被停用/重载");
-            if (route?.describeImages) executedToolIds.add(call.id);
+            executedToolIds.add(call.id);
             const runTool = () => tools.call(
               call.name,
               JSON.parse(call.arguments),
@@ -946,6 +941,9 @@ export class Sessions {
         }
       }
       if (!final) throw new EmptyModelResponseError(undefined);
+      // 主模型有时会把历史里的【历史来源 …】元数据标签照抄进回复（尤其是引用/复述历史时）。
+      // 这里统一剥掉开头标签，避免内部元数据当正文发给用户；只剥开头、不碰正文其它位置。
+      final = final.replace(/^\s*(?:【|\[)历史来源[^\]】]*(?:】|\])[\s]*/, "");
       await memory.appendEvent({
         type: "message",
         ...source,

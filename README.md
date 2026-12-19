@@ -1,36 +1,27 @@
-# 主模型图路由（core-image-routing）
+# 主模型图片路由
 
-主模型能不能看图，按模型记住结论：能看就原图直连；被上游拒绝过才降级成文字描述。
-接口预留 `services.pluginService(name)`，描述器优先用视觉插件（本机视觉模型），渠道兜底。
+每回合尝试主模型，拒图后当轮降级。工具图交给视觉插件，图片描述分批处理，保留取消信号。图库临时查看不新增素材。安装后重启核心，配套更新 vision-plugin 和 studio-image。可在鲸鱼根目录执行 node --test tests/channel-image-session.test.ts。diffs 对应 originals 中的历史基线。
 
-> 上游与依赖 ｜ 上游 WhaleLife 主库：https://github.com/iinukami/whalelife （core 在主库仓库内）
-## 文件
+## 安装与恢复
 
-| 文件 | 装到 | 作用 |
-|---|---|---|
-| `core-session.ts` | `core\session.ts` | 能力记忆 `imageCapability`（provider\|model → yes/no，换模型自动重探）；`toolPictures` 工具图降级；`pictureDescription` 优先级：视觉插件 describeImages → 渠道 describeImages；已知 no 时发请求前就降级（省掉必然失败的 400） |
-| `core-index.ts` | `core\index.ts` | `services.pluginService(name)`：核心按名字取其它插件公开的服务（访问器，运行时再查，不快照） |
-| `core-model-http.ts` | `core\model-http.ts` | 硅基流动错误体识别（顶层 code/message）；`ModelImageInputUnsupportedError` 分类 |
-| `gallery-index.ts` | `plugins\gallery\src\index.ts` | 图库服务 `readOffer`（媒体引用按会话校验取原图）——视觉侧互认的基础 |
-| `originals\` / `diffs\` | 本仓库 | core-model-http / core-session 的官方原版 + diff（插件升级后对照移植） |
+2026.12.20 社区修改版，源自 [WhaleLife](https://github.com/iinukami/whalelife)。请保留许可与来源说明。对照版本为 core 0.1.16、gallery 0.1.4、vision 0.5.0、QQ 0.26.0、群聊 0.6.10、Studio 0.2.26。其他版本先手工合并。旧版本可在 before-20261220 标签查看。
 
-## 判定逻辑
+下载本仓库 main 或 zip 分支内的模块压缩包，完整解压。在目录中打开 Windows PowerShell。先预检，再停止受影响的程序并应用。默认目录为 D:\whalelife 和 D:\ComfyUI。可用 -Root 和 -ComfyRoot 指定目标，启动器内置路径需另行核对。
 
-```
-请求带图 → 该 provider|model 没被拒过 → 原图直连
-  ├ 成功 → 记 yes（以后都直连）
-  └ 上游报"不支持图片输入" → 记 no → 本轮改用文字描述重试
-已知 no → 发请求前就先描述（不再多一次 400）
-描述器：视觉插件 describeImages（本机视觉模型）→ 渠道 describeImages（QQ）→ 报错
+```powershell
+.\apply.ps1 -DryRun
+.\apply.ps1
+.\verify.ps1
 ```
 
-接多模态模型时零改动：模型 id 变了 key 就变，自动重新按"直接看图"探测。
+manifest.json 列出源文件、安装位置和已知版本哈希。发现未知版本会停止，不要绕过检查。脚本会备份改动文件到鲸鱼根目录下的 backups 并输出路径。需要回滚时先停止相关程序，再运行 .\apply.ps1 -Restore '对应备份目录'。多模块按安装逆序恢复。校验只能检查一致性，不能证明文件来源。安装后重新启动对应进程。
 
-## 怎么装
+## 对应文件
 
-覆盖 4 个文件后**重启 WhaleLife**（core 只在重启生效）；`gallery-index.ts` 装完重载 gallery。
-配套：[vision-plugin]（describeImages / 互认）、[studio-image]（gallery readOffer）。
-
-## License
-
-MIT
+| 仓库文件 | 安装位置 |
+|---|---|
+| core-index.ts | core/index.ts |
+| core-model-http.ts | core/model-http.ts |
+| core-session.ts | core/session.ts |
+| gallery-index.ts | plugins/gallery/src/index.ts |
+| channel-image-session.test.ts | tests/channel-image-session.test.ts |

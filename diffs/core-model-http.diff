@@ -1,7 +1,7 @@
-diff --git a/originals/core-model-http.orig.ts b/files/core/model-http.ts
+diff --git a/originals/core-model-http.orig.ts b/core-model-http.ts
 index 1662398..faf3f30 100644
 --- a/originals/core-model-http.orig.ts
-+++ b/files/core/model-http.ts
++++ b/core-model-http.ts
 @@ -132,7 +132,7 @@ export class ModelImageInputUnsupportedError extends ModelRequestError {}
  /** Classify only explicit input-modality errors. A generic "unsupported" cannot justify a second paid call. */
  export function upstreamModelError(status: number | undefined, body: any, secret?: string, headerId?: string | null): Error {
