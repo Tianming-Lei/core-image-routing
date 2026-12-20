@@ -1,6 +1,6 @@
 {
   "module": "core-image-routing",
-  "version": "2026.12.20",
+  "version": "2026.12.20.2",
   "files": [
     {
       "source": "core-index.ts",
@@ -57,6 +57,26 @@
         "f040f1f6001ec436dc8b311af1037f323b5abef084496686fd91757000eba22b"
       ],
       "create": true
+    },
+    {
+      "source": "plugin-process.ts",
+      "path": "core/plugin-process.ts",
+      "accept": [
+        "686af457c79413b0b4c6e19577f0285b7d011bc84699057c259ae56d3cf4d221",
+        "ecb8b4ee194f8409ce85482462f5ff536b59d5152f09e8a87af64b7dfcbd3aa2"
+      ],
+      "create": false,
+      "sha256": "686af457c79413b0b4c6e19577f0285b7d011bc84699057c259ae56d3cf4d221"
+    },
+    {
+      "source": "runtime.ts",
+      "path": "core/runtime.ts",
+      "accept": [
+        "7775afab5710420e1e607230251083b579fe84eefe1f9b2da6cb5abea6e1e891",
+        "799389c2458d076ba58c4ddefdeb685dd6021f13ed4ed31bf6a6052bfc6e95f5"
+      ],
+      "create": false,
+      "sha256": "7775afab5710420e1e607230251083b579fe84eefe1f9b2da6cb5abea6e1e891"
     }
   ]
 }

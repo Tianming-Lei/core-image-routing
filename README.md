@@ -1,5 +1,12 @@
 # 主模型图片路由
 
+## 2026.12.20.2 更新与卸载
+
+安装后请保留本目录和鲸鱼 backups 下的安装记录。双击本包的 **卸载补丁.bat**，按编号选择匹配的安装记录，输入大写 YES 确认。自定义目录使用 PowerShell 运行 `.\remove-module.ps1 -Root '鲸鱼目录' -ComfyRoot 'ComfyUI目录'`。先关闭对应程序和守护任务，保留脚本供校验。多个包共享文件时按安装的逆序恢复。恢复前会再次备份，发现未知修改即停止。合集按整次安装还原。没有安装记录时不能自动还原手工覆盖的文件。
+
+新增主干心跳超时复核和 recover 动作，仅恢复仍处于失败状态且启用的插件。自动巡检需配套 whalelife-monitor。此项改动需重启鲸鱼。
+
+
 每回合尝试主模型，拒图后当轮降级。工具图交给视觉插件，图片描述分批处理，保留取消信号。图库临时查看不新增素材。安装后重启核心，配套更新 vision-plugin 和 studio-image。可在鲸鱼根目录执行 node --test tests/channel-image-session.test.ts。diffs 对应 originals 中的历史基线。
 
 ## 安装与恢复
@@ -25,3 +32,5 @@ manifest.json 列出源文件、安装位置和已知版本哈希。发现未知
 | core-session.ts | core/session.ts |
 | gallery-index.ts | plugins/gallery/src/index.ts |
 | channel-image-session.test.ts | tests/channel-image-session.test.ts |
+| plugin-process.ts | core/plugin-process.ts |
+| runtime.ts | core/runtime.ts |
