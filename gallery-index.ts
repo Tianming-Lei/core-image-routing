@@ -573,12 +573,17 @@ export async function apply(ctx: Context) {
     "动图按时间顺序提供最多四帧预览。受原图开关和宿主多模态能力限制；不支持时明确返回不可用，不把描述伪装成看过图片。";
   const viewRun = async (x: any, session: any, signal: AbortSignal) => {
     try {
-      if (x?.id) return await viewImage(text(x.id, 64, false), signal ?? ctx.signal);
-      if (!x?.mediaRef) fail("source", "需要图库 id 或 mediaRef。");
+      // A temporary UUID is sometimes passed as id. It must still pass the
+      // original-view switch, conversation ownership and expiry checks below.
+      const alias = typeof x?.id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x.id);
+      if (x?.id && !alias) return await viewImage(text(x.id, 64, false), signal ?? ctx.signal);
+      if (alias && x.mediaRef && x.mediaRef !== x.id) fail("source", "请只传一个临时图片引用。");
+      const ref = alias ? x.id : x?.mediaRef;
+      if (!ref) fail("source", "需要图库 id 或 mediaRef。");
       if (!config.allowOriginals) fail("originals_disabled", "原图查看已关闭。");
       const active = signal ?? ctx.signal;
       active.throwIfAborted();
-      const offer = store!.offered(text(x.mediaRef, 80, false), text(session?.id, 200, false));
+      const offer = store!.offered(text(ref, 80, false), text(session?.id, 200, false));
       return {
         content: await viewParts(offer.bytes, active),
         receipt: { action: "gallery_view", temporary: true },
