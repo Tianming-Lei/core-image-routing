@@ -1,5 +1,26 @@
 # 主模型图片路由
 
+## 2026.12.26.4 云端识图与本地接管
+
+**安装只更新代码。** 已有主模型、本地识图和账号设置保持原样。云端模式会把所选图片、视频采样帧及问题发送给硅基流动。若另行启用看屏，截图也会发送。仅处理允许上传的内容，使用前请核对[官方价格](https://www.siliconflow.cn/pricing)。补丁不查询实时价格。
+
+### 配置自动接管
+
+在鲸鱼的模型服务中配置并启用以下两条 OpenAI 兼容连接，类型为 chat 或 custom，不使用代理。下表第一列是需要精确匹配的模型 ID，显示名可自定。密钥只填在云端服务设置中。不要覆盖已有的其他模型。
+
+| 模型 ID | 模型 | 服务地址 |
+|---|---|---|
+| `model_sf_qwen35vl4b` | `Qwen/Qwen3.5-4B` | https://api.siliconflow.cn/v1 |
+| `model_qwen35vl4b` | `qwen3.5:4b` | http://127.0.0.1:11434/v1 |
+
+云端模型参数建议设为 `{"enable_thinking":false,"temperature":0}`。本机先启动 Ollama 并确认已安装支持视觉的 `qwen3.5:4b`。本地服务也可配置为 localhost 的同一端口。其他模型 ID 保留原有调用方式，不触发自动接管。
+
+- 图库 0.1.4 在设置中手动选择上表的云端识图模型并保存。自动描述与向量检索分别设置。本补丁不会重新处理旧图或变更向量配置。
+
+单图云端请求最多等待 150 秒。超时、限流、部分服务端错误或临时断连时才尝试本机一次，最多再等 65 秒，包含显存互斥排队时间。本地请求不携带云端密钥，模型空闲保留 12 秒。取消、鉴权失败或参数错误不会触发接管。多图和上层任务还受各自总时限约束。
+
+在解压目录使用 Node.js 24 运行 `node --test test-vision-fallback.mjs` 可离线验证切换策略，无需账号、外网或本机模型。本次验证使用 WhaleLife 0.1.16。请按下方说明安装，重载相关插件后生效。
+
 ## 2026.12.26.3 识图与媒体维护
 
 图库 0.1.4 的 gallery_view 对图库 ID 和临时 mediaRef 都按时间顺序提供最多四帧 PNG 预览，保留原始文件、会话隔离和原图权限。超过工具单图大小限制的静态图片也会生成缩小预览。
@@ -45,3 +66,7 @@ manifest.json 列出源文件、安装位置和已知版本哈希。发现未知
 | plugin-process.ts | core/plugin-process.ts |
 | runtime.ts | core/runtime.ts |
 | gallery-page.js | plugins/gallery/src/page.js |
+| gpu-lease.ts | plugins/gallery/src/gpu-lease.ts |
+| models.ts | plugins/gallery/src/models.ts |
+| network.ts | plugins/gallery/src/network.ts |
+| vision-fallback.ts | plugins/gallery/src/vision-fallback.ts |
