@@ -1,6 +1,6 @@
 {
   "module": "core-image-routing",
-  "version": "2026.12.26.3",
+  "version": "2026.12.26.4",
   "files": [
     {
       "source": "core-index.ts",
@@ -88,6 +88,44 @@
       ],
       "create": false,
       "sha256": "b8164ecf1c5522d62082f97e990bc0af6fe96fa43b03dbdd33c386b5ed6990be"
+    },
+    {
+      "source": "gpu-lease.ts",
+      "path": "plugins/gallery/src/gpu-lease.ts",
+      "sha256": "5d7164c29f685469ab60f0aa0f7a09fe106ea361b39fb11b34b6bde900308146",
+      "accept": [
+        "5d7164c29f685469ab60f0aa0f7a09fe106ea361b39fb11b34b6bde900308146"
+      ],
+      "create": true
+    },
+    {
+      "source": "models.ts",
+      "path": "plugins/gallery/src/models.ts",
+      "sha256": "a1cefc3bd6d849cc7777cb1be00cd189fa7bbd3322ee69f41f578a1010f87d8f",
+      "accept": [
+        "a1cefc3bd6d849cc7777cb1be00cd189fa7bbd3322ee69f41f578a1010f87d8f",
+        "b9e85c8eff35bf0f0519a979cb7051c856ac0a0203e0dac3194758aa56687078"
+      ],
+      "create": false
+    },
+    {
+      "source": "network.ts",
+      "path": "plugins/gallery/src/network.ts",
+      "sha256": "1df2c44a060d0d51d29bbdd0e52f71b3350a9117dd726028e663e6f69fdcd2c4",
+      "accept": [
+        "1df2c44a060d0d51d29bbdd0e52f71b3350a9117dd726028e663e6f69fdcd2c4",
+        "7ca7faafb6f1a5e7711bd32047187b0641272e66f0e384ec5bc124e911e00595"
+      ],
+      "create": false
+    },
+    {
+      "source": "vision-fallback.ts",
+      "path": "plugins/gallery/src/vision-fallback.ts",
+      "sha256": "8e3e1b33d7405ca3093d8ece8b3c22953d212a87006eeaeb99d22b9dcd83cafe",
+      "accept": [
+        "8e3e1b33d7405ca3093d8ece8b3c22953d212a87006eeaeb99d22b9dcd83cafe"
+      ],
+      "create": true
     }
   ]
 }
