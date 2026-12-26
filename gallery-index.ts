@@ -9,7 +9,8 @@ import { readFile, mkdir, rm } from "node:fs/promises";
 import { createWriteStream, createReadStream } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { Store, hash } from "./store.ts";
+import sharp from "sharp";
+import { Store, hash, indexText } from "./store.ts";
 import { Models } from "./models.ts";
 import { Gallery } from "./runtime.ts";
 import { jobSummary } from "./jobs.ts";
@@ -293,7 +294,29 @@ export async function apply(ctx: Context) {
           };
           break;
         }
+        // Read-only audit. A ready vector from a previous embedding space is not searchable.
+        case "indexGaps": {
+          const space = models.space();
+          const ids: string[] = [];
+          let missing = 0, outdated = 0, needsCaption = 0;
+          let scanned = 0;
+          for (const id of store!.ids()) {
+            if (++scanned % 128 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+            signal.throwIfAborted();
+            const asset = store!.get(id);
+            const vector = store!.vector(id);
+            if (!vector) missing++;
+            else if (vector.space !== space || vector.textHash !== hash(indexText(asset))) outdated++;
+            else if (asset.indexState === "ready" && asset.description && !asset.error) continue;
+            if (!asset.description) needsCaption++;
+            ids.push(id);
+          }
+          result = { ids, missing, outdated, needsCaption };
+          break;
+        }
         case "prepare": {
+          if (x.revision !== undefined && x.revision !== hash(JSON.stringify(config)))
+            fail("conflict", "设置已变化，请刷新后重试。");
           const ids = x.ids === undefined ? store!.ids() : x.ids;
           if (!Array.isArray(ids) || ids.some((i) => typeof i !== "string"))
             fail("invalid", "图片列表无效。");
@@ -494,7 +517,31 @@ export async function apply(ctx: Context) {
   // 等于"按 mediaRef 取原图"这条通道永远走不通。当前宿主本身是有多模态工具结果能力的
   // （画室的 image_view 就靠它），所以这里改成 registerMultimodal，并且允许直接传 mediaRef
   // （聊天里 qq 给的原图引用就是这种临时引用，按会话校验后临时查看）。
-  const viewImage = async (id: string) => {
+  // Only the temporary model view is decoded. Sending and storage keep the original.
+  const viewParts = async (bytes: Buffer, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const meta = await inspectImage(bytes);
+    signal.throwIfAborted();
+    if (meta.mime !== "image/gif" && meta.frames === 1 && bytes.length <= 4 * 1024 * 1024)
+      return [{ type: "image" as const, mimeType: meta.mime, data: bytes, detail: "high" as const }];
+    const count = Math.min(meta.frames, 4);
+    const frames = [];
+    for (let i = 0; i < count; i++) {
+      signal.throwIfAborted();
+      const page = count === 1 ? 0 : Math.round(i * (meta.frames - 1) / (count - 1));
+      const data = await sharp(bytes, { page, pages: 1, limitInputPixels: 40_000_000 })
+        .rotate().resize({ width: 896, height: 896, fit: "inside", withoutEnlargement: true })
+        .toColourspace("srgb").png().toBuffer();
+      signal.throwIfAborted();
+      if (data.length > 4 * 1024 * 1024) fail("image_size", "预览帧超过查看上限。");
+      frames.push({ type: "image" as const, mimeType: "image/png", data, detail: "high" as const });
+    }
+    const text = count > 1
+      ? '原图共 ' + meta.frames + ' 帧，以下按时间顺序抽取 ' + count + ' 帧，未采样的变化未知。'
+      : '以下是原图的静态 PNG 预览。';
+    return [{ type: "text" as const, text }, ...frames];
+  };
+  const viewImage = async (id: string, signal: AbortSignal) => {
     const asset = store!.get(id);
     if (asset.archived) fail("archived", "归档图片不能直接查看，请先恢复。");
     if (!config.allowOriginals)
@@ -509,7 +556,7 @@ export async function apply(ctx: Context) {
             `用途 ${asset.purposes.join("/")}；标签 ${asset.tags.join("、") || "无"}；` +
             `${asset.mime} ${asset.width}x${asset.height}`,
         },
-        { type: "image" as const, mimeType: asset.mime, data: bytes, detail: "high" as const },
+        ...await viewParts(bytes, signal),
       ],
       receipt: { action: "gallery_view", id: asset.id },
     };
@@ -523,19 +570,17 @@ export async function apply(ctx: Context) {
   };
   const viewDescription =
     "按需查看图库里的原图；也可以直接传聊天里得到的 mediaRef（临时引用），插件会校验后临时查看，不会收藏。" +
-    "受原图开关和宿主多模态能力限制；不支持时明确返回不可用，不把描述伪装成看过图片。";
+    "动图按时间顺序提供最多四帧预览。受原图开关和宿主多模态能力限制；不支持时明确返回不可用，不把描述伪装成看过图片。";
   const viewRun = async (x: any, session: any, signal: AbortSignal) => {
     try {
-      if (x?.id) return await viewImage(text(x.id, 64, false));
+      if (x?.id) return await viewImage(text(x.id, 64, false), signal ?? ctx.signal);
       if (!x?.mediaRef) fail("source", "需要图库 id 或 mediaRef。");
       if (!config.allowOriginals) fail("originals_disabled", "原图查看已关闭。");
       const active = signal ?? ctx.signal;
       active.throwIfAborted();
       const offer = store!.offered(text(x.mediaRef, 80, false), text(session?.id, 200, false));
-      const media = await inspectImage(offer.bytes);
-      active.throwIfAborted();
       return {
-        content: [{ type: "image" as const, mimeType: media.mime, data: offer.bytes, detail: "high" as const }],
+        content: await viewParts(offer.bytes, active),
         receipt: { action: "gallery_view", temporary: true },
       };
     } catch (e: any) {

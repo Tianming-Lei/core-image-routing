@@ -1,6 +1,6 @@
 {
   "module": "core-image-routing",
-  "version": "2026.12.20.2",
+  "version": "2026.12.26.3",
   "files": [
     {
       "source": "core-index.ts",
@@ -38,11 +38,12 @@
     {
       "source": "gallery-index.ts",
       "path": "plugins/gallery/src/index.ts",
-      "sha256": "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
+      "sha256": "2fea460b051cb334db4a06da1c0a3f002f4db279ad17e21169f53608c2ef5c6a",
       "accept": [
+        "2fea460b051cb334db4a06da1c0a3f002f4db279ad17e21169f53608c2ef5c6a",
+        "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
         "53cfabdcb4d1fdf6a0d278b1d06ea7438382727556f15bd4432c99e999e62077",
         "5872e736d8337b71662bfa4b1eeea2404325e42fe60ec89d64eaba98d4c41724",
-        "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
         "fa93e063ec82cf26297fd00166defa2d5952886e5bdeb5cfd5ec3691722ad5d3"
       ],
       "create": false
@@ -77,6 +78,16 @@
       ],
       "create": false,
       "sha256": "7775afab5710420e1e607230251083b579fe84eefe1f9b2da6cb5abea6e1e891"
+    },
+    {
+      "path": "plugins/gallery/src/page.js",
+      "source": "gallery-page.js",
+      "accept": [
+        "b8164ecf1c5522d62082f97e990bc0af6fe96fa43b03dbdd33c386b5ed6990be",
+        "ad4815f5569a8a13ee565d29ab60309a8aa7c6e65e2bc95908efcca29bc6e950"
+      ],
+      "create": false,
+      "sha256": "b8164ecf1c5522d62082f97e990bc0af6fe96fa43b03dbdd33c386b5ed6990be"
     }
   ]
 }
