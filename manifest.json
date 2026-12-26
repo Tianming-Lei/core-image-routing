@@ -1,6 +1,6 @@
 {
   "module": "core-image-routing",
-  "version": "2026.12.26.4",
+  "version": "2026.12.26.5",
   "files": [
     {
       "source": "core-index.ts",
@@ -38,8 +38,9 @@
     {
       "source": "gallery-index.ts",
       "path": "plugins/gallery/src/index.ts",
-      "sha256": "2fea460b051cb334db4a06da1c0a3f002f4db279ad17e21169f53608c2ef5c6a",
+      "sha256": "859e11a1a58e93fcbc77b8f4913108b83016641a371cb107489ce9eb8cd1e04f",
       "accept": [
+        "859e11a1a58e93fcbc77b8f4913108b83016641a371cb107489ce9eb8cd1e04f",
         "2fea460b051cb334db4a06da1c0a3f002f4db279ad17e21169f53608c2ef5c6a",
         "9ee18c907fa759e9fe4db4d85c849cfade0385ff406706ca284841bb8a7ee4ff",
         "53cfabdcb4d1fdf6a0d278b1d06ea7438382727556f15bd4432c99e999e62077",
@@ -121,8 +122,9 @@
     {
       "source": "vision-fallback.ts",
       "path": "plugins/gallery/src/vision-fallback.ts",
-      "sha256": "8e3e1b33d7405ca3093d8ece8b3c22953d212a87006eeaeb99d22b9dcd83cafe",
+      "sha256": "5d758e8c6d82e57853a6505237d3ea6111a5d09685ea9602d9ce7b9e3012d5fa",
       "accept": [
+        "5d758e8c6d82e57853a6505237d3ea6111a5d09685ea9602d9ce7b9e3012d5fa",
         "8e3e1b33d7405ca3093d8ece8b3c22953d212a87006eeaeb99d22b9dcd83cafe"
       ],
       "create": true
