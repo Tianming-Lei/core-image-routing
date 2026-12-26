@@ -1,5 +1,15 @@
 # 主模型图片路由
 
+## 2026.12.26.3 识图与媒体维护
+
+图库 0.1.4 的 gallery_view 对图库 ID 和临时 mediaRef 都按时间顺序提供最多四帧 PNG 预览，保留原始文件、会话隔离和原图权限。超过工具单图大小限制的静态图片也会生成缩小预览。
+
+在「图库 → 设置」点击「选用视听理解的本地模型」，核对模型后保存。再到「导入与预处理 → 检查并修复索引」，确认待处理数量和模型后提交。跳过已归档及已有有效索引的图片，保留已有描述。缺少描述的图片交给所选识图服务，检索文本交给现有向量服务。使用云端向量服务会发送文本并可能产生费用。识图模型与向量模型各自独立。
+
+适配安装了图库及其依赖的 WhaleLife。可在鲸鱼源码根目录用 Node.js 24 运行 node 补丁目录/test-gallery.mjs。测试使用隔离图库和合成数据。
+
+安装不会写入账号、模型 ID、收藏夹 ID 或图库数据。修改前备份本地配置。QQ 文字包与 B 站卡片包共享 QQ 主文件，按安装顺序反向卸载。
+
 ## 2026.12.20.2 更新与卸载
 
 安装后请保留本目录和鲸鱼 backups 下的安装记录。双击本包的 **卸载补丁.bat**，按编号选择匹配的安装记录，输入大写 YES 确认。自定义目录使用 PowerShell 运行 `.\remove-module.ps1 -Root '鲸鱼目录' -ComfyRoot 'ComfyUI目录'`。先关闭对应程序和守护任务，保留脚本供校验。多个包共享文件时按安装的逆序恢复。恢复前会再次备份，发现未知修改即停止。合集按整次安装还原。没有安装记录时不能自动还原手工覆盖的文件。
@@ -34,3 +44,4 @@ manifest.json 列出源文件、安装位置和已知版本哈希。发现未知
 | channel-image-session.test.ts | tests/channel-image-session.test.ts |
 | plugin-process.ts | core/plugin-process.ts |
 | runtime.ts | core/runtime.ts |
+| gallery-page.js | plugins/gallery/src/page.js |
